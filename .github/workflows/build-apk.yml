@@ -28,6 +28,7 @@ jobs:
           cp native/widget_planner.xml android/app/src/main/res/layout/
           cp native/planner_widget_info.xml android/app/src/main/res/xml/
           cp native/widget_bg.xml android/app/src/main/res/drawable/
+          cp -r native/res/. android/app/src/main/res/
           sed -i 's#</application>#<receiver android:name=".PlannerWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/planner_widget_info"/></receiver></application>#' android/app/src/main/AndroidManifest.xml
       - name: Use the same signing key every time
         env:
