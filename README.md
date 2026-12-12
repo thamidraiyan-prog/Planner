@@ -1,2 +1,2 @@
 # My Planner (Android app)
-Upload everything in this folder to your GitHub repository (the .github/workflows/build-apk.yml file must be pasted by hand), then open Actions and download the APK.
+Upload everything in this folder to your GitHub repository (www/index.html, www/garden.js, www/three.min.js, native folder, package.json). Paste .github/workflows/build-apk.yml by hand. Then open Actions and download the APK.
