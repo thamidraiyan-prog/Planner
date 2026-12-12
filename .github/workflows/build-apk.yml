@@ -1,10 +1,10 @@
+```yaml
 name: Build Android APK
 
 on:
   push:
     branches:
       - main
-
   workflow_dispatch:
 
 permissions:
@@ -16,17 +16,17 @@ jobs:
 
     steps:
 
-      # 1. Checkout Repository
+      # 1. Checkout
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Setup Node.js
+      # 2. Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      # 3. Setup Java
+      # 3. Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -37,14 +37,14 @@ jobs:
       - name: Install Dependencies
         run: npm install
 
-      # 5. Setup Android Platform
+      # 5. Android Platform
       - name: Setup Android Platform
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
 
-      # 6. Configure Android Permissions
+      # 6. Android Permissions
       - name: Configure Android Permissions
         run: |
           python3 <<'PY'
@@ -73,7 +73,7 @@ jobs:
           manifest.write_text(content)
           PY
 
-      # 7. Setup Native Android Files
+      # 7. Native Plugins
       - name: Setup Native Plugins
         run: |
           PKG=android/app/src/main/java/com/myplanner/app
@@ -97,7 +97,7 @@ jobs:
             cp -r native/res/. android/app/src/main/res/
           fi
 
-      # 8. Configure Home Screen Widget
+      # 8. Widget Manifest
       - name: Configure Widget Manifest
         run: |
           python3 <<'PY'
@@ -128,7 +128,7 @@ jobs:
           manifest.write_text(content)
           PY
 
-      # 9. Configure Persistent Signing Key
+      # 9. Persistent Signing Configuration
       - name: Configure Signing
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -137,18 +137,24 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
         run: |
+          set -e
+
           if [ -z "$KEYSTORE_B64" ] || \
              [ -z "$KEYSTORE_PASSWORD" ] || \
              [ -z "$KEY_ALIAS" ] || \
              [ -z "$KEY_PASSWORD" ]; then
-            echo "ERROR: Signing secrets are missing!"
+
+            echo "::error::Signing secrets are missing."
+            echo "Add KEYSTORE_B64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD in GitHub Actions Secrets."
             exit 1
           fi
+
+          mkdir -p android
 
           echo "$KEYSTORE_B64" | base64 --decode > android/my.keystore
 
           if [ ! -s android/my.keystore ]; then
-            echo "ERROR: Invalid keystore!"
+            echo "::error::Keystore file is invalid."
             exit 1
           fi
 
@@ -172,18 +178,47 @@ jobs:
           }
           EOF
 
-      # 10. Sync Capacitor
+      # 10. Automatic Version Code
+      - name: Update Version Code
+        run: |
+          python3 <<'PY'
+          import re
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle")
+          content = gradle.read_text()
+
+          version_code = int("${{ github.run_number }}")
+
+          updated, count = re.subn(
+              r'(?m)^(\s*versionCode\s+)\d+',
+              lambda m: m.group(1) + str(version_code),
+              content,
+              count=1
+          )
+
+          if count == 0:
+              raise SystemExit(
+                  "ERROR: versionCode not found in build.gradle"
+              )
+
+          gradle.write_text(updated)
+
+          print("Version Code:", version_code)
+          PY
+
+      # 11. Capacitor Sync
       - name: Sync Capacitor
         run: npx cap sync android
 
-      # 11. Build Android APK
+      # 12. Build APK
       - name: Build Android APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      # 12. Upload APK Artifact
+      # 13. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -191,3 +226,4 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+```
