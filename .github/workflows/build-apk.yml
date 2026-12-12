@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,8 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
+
+      # 1. Checkout Repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
@@ -23,7 +25,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
       # 3. Setup Java
       - name: Setup Java
@@ -34,7 +35,7 @@ jobs:
 
       # 4. Install Dependencies
       - name: Install Dependencies
-        run: npm ci
+        run: npm install
 
       # 5. Setup Android Platform
       - name: Setup Android Platform
@@ -43,7 +44,7 @@ jobs:
             npx cap add android
           fi
 
-      # 6. Add Android Permissions
+      # 6. Configure Android Permissions
       - name: Configure Android Permissions
         run: |
           python3 <<'PY'
@@ -55,15 +56,14 @@ jobs:
           permissions = [
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.SCHEDULE_EXACT_ALARM",
-              "android.permission.USE_EXACT_ALARM",
               "android.permission.USE_BIOMETRIC",
               "android.permission.VIBRATE",
               "android.permission.RECEIVE_BOOT_COMPLETED"
           ]
 
           for permission in permissions:
-              tag = f'<uses-permission android:name="{permission}"/>'
               if permission not in content:
+                  tag = f'<uses-permission android:name="{permission}"/>'
                   content = content.replace(
                       "<application",
                       f"    {tag}\n    <application",
@@ -73,7 +73,7 @@ jobs:
           manifest.write_text(content)
           PY
 
-      # 7. Copy Native Android Files
+      # 7. Setup Native Android Files
       - name: Setup Native Plugins
         run: |
           PKG=android/app/src/main/java/com/myplanner/app
@@ -97,7 +97,7 @@ jobs:
             cp -r native/res/. android/app/src/main/res/
           fi
 
-      # 8. Configure Widget Receiver
+      # 8. Configure Home Screen Widget
       - name: Configure Widget Manifest
         run: |
           python3 <<'PY'
@@ -119,7 +119,7 @@ jobs:
               </receiver>
           '''
 
-          if "android:name=\".PlannerWidget\"" not in content:
+          if 'android:name=".PlannerWidget"' not in content:
               content = content.replace(
                   "</application>",
                   receiver + "\n</application>"
@@ -128,7 +128,7 @@ jobs:
           manifest.write_text(content)
           PY
 
-      # 9. Setup Persistent Signing Key
+      # 9. Configure Persistent Signing Key
       - name: Configure Signing
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -137,14 +137,20 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "Signing secrets are missing!"
+          if [ -z "$KEYSTORE_B64" ] || \
+             [ -z "$KEYSTORE_PASSWORD" ] || \
+             [ -z "$KEY_ALIAS" ] || \
+             [ -z "$KEY_PASSWORD" ]; then
+            echo "ERROR: Signing secrets are missing!"
             exit 1
           fi
 
           echo "$KEYSTORE_B64" | base64 --decode > android/my.keystore
 
-          test -s android/my.keystore
+          if [ ! -s android/my.keystore ]; then
+            echo "ERROR: Invalid keystore!"
+            exit 1
+          fi
 
           cat >> android/app/build.gradle <<'EOF'
 
@@ -170,14 +176,14 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      # 11. Build APK
-      - name: Build APK
+      # 11. Build Android APK
+      - name: Build Android APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      # 12. Upload APK
+      # 12. Upload APK Artifact
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -185,4 +191,3 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
-          
