@@ -30,14 +30,15 @@ jobs:
           cp native/widget_planner.xml android/app/src/main/res/layout/
           cp native/planner_widget_info.xml android/app/src/main/res/xml/
           cp native/widget_bg.xml android/app/src/main/res/drawable/
-          cp -r native/res/. android/app/src/main/res/
+          if [ -d native/res ]; then cp -r native/res/. android/app/src/main/res/; else echo 'native/res not found, keeping the default app icon. Upload app.zip to get the logo icon.'; fi
           sed -i 's#</application>#<receiver android:name=".PlannerWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/planner_widget_info"/></receiver></application>#' android/app/src/main/AndroidManifest.xml
       - name: Use the same signing key every time
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          echo "$KEYSTORE_B64" | base64 -d > android/my.keystore
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          if [ -z "$KEYSTORE_B64" ]; then echo "No KEYSTORE_B64 secret found, using the default debug key"; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > android/my.keystore
           cat >> android/app/build.gradle <<'EOF'
           android {
               signingConfigs {
