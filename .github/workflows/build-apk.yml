@@ -1,3 +1,4 @@
+
 name: Build Android APK
 on:
   push:
@@ -84,3 +85,4 @@ jobs:
             Download my-planner.apk below, open it and tap Install.
             If Android says the app is unsafe or blocked: tap "More details" then "Install anyway". If your browser warns about the file, tap "Download anyway". The app is made by you, it is not on the Play Store yet.
             Your data stays when you update.
+ 
