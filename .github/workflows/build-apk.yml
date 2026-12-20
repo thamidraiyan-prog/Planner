@@ -1,4 +1,3 @@
-
 name: Build Android APK
 on:
   push:
@@ -67,12 +66,12 @@ jobs:
       - name: Build the release APK and Play Store bundle
         run: cd android && chmod +x gradlew && ./gradlew assembleRelease bundleRelease
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk my-planner.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk my-planner-${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
         with:
           name: my-planner-apk
           path: |
-            my-planner.apk
+            my-planner-${{ github.run_number }}.apk
             android/app/build/outputs/bundle/release/app-release.aab
       - name: Publish a download link
         uses: softprops/action-gh-release@v2
@@ -80,9 +79,8 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: My Planner build ${{ github.run_number }}
           make_latest: true
-          files: my-planner.apk
+          files: my-planner-${{ github.run_number }}.apk
           body: |
-            Download my-planner.apk below, open it and tap Install.
+            Download the .apk file below, open it and tap Install.
             If Android says the app is unsafe or blocked: tap "More details" then "Install anyway". If your browser warns about the file, tap "Download anyway". The app is made by you, it is not on the Play Store yet.
             Your data stays when you update.
- 
