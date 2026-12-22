@@ -1,30 +1,68 @@
+name: Build APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with:
+          node-version: 20
+
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Show repo files
+        run: find . -maxdepth 2 -not -path './.git/*' -not -path './node_modules/*' | sort
+
       - run: npm install
-      - run: mkdir -p www && cp index.html three.min.js manifest.webmanifest icon.svg www/
+
+      - name: Prepare web files
+        run: |
+          mkdir -p www
+          EXCL="-not -path ./node_modules/* -not -path ./android/* -not -path ./www/* -not -path ./.git/*"
+          IDX=$(find . $EXCL \( -iname 'index*.html' -o -iname 'My_Planner*.html' \) | head -n1)
+          if [ -z "$IDX" ]; then
+            echo "ERROR: index.html repo te upload kora hoy ni. Upore file list dekho."
+            exit 1
+          fi
+          echo "Using: $IDX"
+          cp "$IDX" www/index.html
+          for f in three.min.js manifest.webmanifest icon.svg sw.js; do
+            F=$(find . $EXCL -name "$f" | head -n1)
+            if [ -n "$F" ]; then cp "$F" www/; else echo "Missing (skipped): $f"; fi
+          done
+          ls -la www
+
       - run: npx cap add android
+
       - run: node patch-android.js
+
       - run: npx cap sync android
+
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon
+
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk My-Planner.apk
+
       - uses: actions/upload-artifact@v4
-        with: { name: My-Planner-APK, path: My-Planner.apk }
+        with:
+          name: My-Planner-APK
+          path: My-Planner.apk
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: My Planner build ${{ github.run_number }}
           files: My-Planner.apk
+        
