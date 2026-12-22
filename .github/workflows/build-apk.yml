@@ -1,4 +1,4 @@
-name: Build Android APK
+
 on:
   push:
     branches: [main]
@@ -10,77 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack app.zip if present
-        run: if [ -f app.zip ]; then unzip -oq app.zip; fi
       - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+        with: { node-version: 20 }
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+        with: { distribution: temurin, java-version: 17 }
       - run: npm install
+      - run: mkdir -p www && cp index.html three.min.js manifest.webmanifest icon.svg www/
       - run: npx cap add android
-      - name: Add permissions
-        run: |
-          sed -i 's#</manifest>#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="com.android.alarm.permission.SET_ALARM"/><uses-permission android:name="android.permission.USE_BIOMETRIC"/><uses-permission android:name="android.permission.VIBRATE"/></manifest>#' android/app/src/main/AndroidManifest.xml
-      - name: Add phone alarm and home widget code
-        run: |
-          PKG=android/app/src/main/java/com/myplanner/app
-          cp native/MainActivity.java native/PhoneAlarmPlugin.java native/HomeWidgetPlugin.java native/PlannerWidget.java $PKG/
-          mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml android/app/src/main/res/drawable
-          cp native/widget_planner.xml android/app/src/main/res/layout/
-          cp native/planner_widget_info.xml android/app/src/main/res/xml/
-          cp native/widget_bg.xml android/app/src/main/res/drawable/
-          if [ -d native/res ]; then cp -r native/res/. android/app/src/main/res/; else echo 'native/res not found, keeping the default app icon. Upload app.zip to get the logo icon.'; fi
-          sed -i 's#</application>#<receiver android:name=".PlannerWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/planner_widget_info"/></receiver></application>#' android/app/src/main/AndroidManifest.xml
-      - name: Tell the app where to look for updates
-        run: sed -i "s#__REPO__#${{ github.repository }}#" www/index.html
-      - name: Sign the app with the same key every time
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-        run: |
-          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.0.${{ github.run_number }}"/' android/app/build.gradle
-          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > android/my.keystore; else echo "No KEYSTORE_B64 secret found, creating a temporary key"; keytool -genkeypair -keystore android/my.keystore -storepass plannerpass123 -keypass plannerpass123 -alias planner -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=My Planner,O=Personal,C=BD"; fi
-          cat >> android/app/build.gradle <<'EOF'
-          android {
-              signingConfigs {
-                  fixed {
-                      storeFile file('../my.keystore')
-                      storePassword 'plannerpass123'
-                      keyAlias 'planner'
-                      keyPassword 'plannerpass123'
-                  }
-              }
-              buildTypes {
-                  debug { signingConfig signingConfigs.fixed }
-                  release {
-                      signingConfig signingConfigs.fixed
-                      minifyEnabled false
-                  }
-              }
-          }
-          EOF
+      - run: node patch-android.js
       - run: npx cap sync android
-      - name: Build the release APK and Play Store bundle
-        run: cd android && chmod +x gradlew && ./gradlew assembleRelease bundleRelease
-      - name: Name the APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk my-planner-${{ github.run_number }}.apk
+      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk My-Planner.apk
       - uses: actions/upload-artifact@v4
-        with:
-          name: my-planner-apk
-          path: |
-            my-planner-${{ github.run_number }}.apk
-            android/app/build/outputs/bundle/release/app-release.aab
-      - name: Publish a download link
-        uses: softprops/action-gh-release@v2
+        with: { name: My-Planner-APK, path: My-Planner.apk }
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: My Planner build ${{ github.run_number }}
-          make_latest: true
-          files: my-planner-${{ github.run_number }}.apk
-          body: |
-            Download the .apk file below, open it and tap Install.
-            If Android says the app is unsafe or blocked: tap "More details" then "Install anyway". If your browser warns about the file, tap "Download anyway". The app is made by you, it is not on the Play Store yet.
-            Your data stays when you update.
+          files: My-Planner.apk
